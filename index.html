@@ -1,0 +1,1138 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Copy Trade · 链上跟单</title>
+  <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0e1117;
+      --panel: #161b22;
+      --panel2: #1c2333;
+      --line: rgba(255, 255, 255, 0.1);
+      --text: #e6edf3;
+      --muted: #9fb0c3;
+      --accent: #3fb68b;
+      --accent-bg: rgba(63, 182, 139, 0.14);
+      --danger: #f85149;
+      --warn: #d29922;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: "JetBrains Mono", "Microsoft YaHei", monospace;
+      font-size: 13px;
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+    .page-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .page-head-text { flex: 1; min-width: 0; }
+    .page-head-text h1 { margin-bottom: 4px; }
+    .page-head-text .sub { margin-bottom: 0; }
+    .page-head-links {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+      padding-top: 2px;
+    }
+    .coffee-tip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      white-space: nowrap;
+      padding: 5px 10px;
+      background: var(--panel2);
+      border: 1px dashed var(--line);
+      border-radius: 6px;
+      cursor: pointer;
+      user-select: none;
+      transition: color 0.15s, border-color 0.15s, background 0.15s;
+    }
+    .coffee-tip:hover {
+      color: var(--accent);
+      border-color: rgba(63, 182, 139, 0.35);
+      background: #252d3d;
+    }
+    .coffee-tip.copied {
+      color: var(--accent);
+      border-color: rgba(63, 182, 139, 0.35);
+      background: var(--accent-bg);
+    }
+    .coffee-tip-addr { font-size: 10px; color: var(--text); }
+    .page-head-x {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      text-decoration: none;
+      white-space: nowrap;
+      padding: 5px 10px;
+      background: var(--panel2);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      transition: color 0.15s, border-color 0.15s, background 0.15s;
+    }
+    .page-head-x:hover {
+      color: var(--accent);
+      border-color: rgba(63, 182, 139, 0.35);
+      background: #252d3d;
+    }
+    .page-head-x svg {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+      fill: currentColor;
+      opacity: 0.88;
+    }
+    .wrap { max-width: 900px; margin: 0 auto; padding: 20px 16px 40px; }
+    h1 {
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+    }
+    .sub { color: var(--muted); font-size: 12px; }
+    .warn {
+      background: rgba(210, 153, 34, 0.1);
+      border: 1px solid rgba(210, 153, 34, 0.35);
+      color: var(--warn);
+      padding: 10px 14px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+      font-size: 12px;
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      margin-bottom: 12px;
+      overflow: hidden;
+    }
+    .panel-head {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .panel-head.log-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .log-clear-btn {
+      padding: 4px 10px;
+      background: var(--panel2);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      line-height: 1;
+      transition: border-color 0.15s, background 0.15s, transform 0.15s;
+    }
+    .log-clear-btn:hover {
+      border-color: rgba(63, 182, 139, 0.35);
+      background: var(--accent-bg);
+      transform: scale(1.06);
+    }
+    .panel-body { padding: 16px; }
+    label {
+      display: block;
+      color: var(--muted);
+      font-size: 11px;
+      margin-bottom: 6px;
+    }
+    .field { margin-bottom: 14px; }
+    .field:last-child { margin-bottom: 0; }
+    input[type="text"],
+    input[type="number"],
+    select,
+    textarea {
+      width: 100%;
+      background: var(--panel2);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      color: var(--text);
+      padding: 10px 12px;
+      font-family: inherit;
+      font-size: 13px;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: rgba(63, 182, 139, 0.5);
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+      appearance: textfield;
+    }
+    input[type="number"]::-webkit-outer-spin-button,
+    input[type="number"]::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    textarea { min-height: 120px; resize: vertical; }
+    select { cursor: pointer; }
+    select option { background: var(--panel2); }
+    .chain-name-slot {
+      flex: 1 1 140px;
+      min-width: 108px;
+      min-height: 40px;
+    }
+    .chain-name-slot select,
+    .chain-name-slot input {
+      width: 100%;
+      min-height: 40px;
+    }
+    .chain-line {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+      flex-wrap: wrap;
+    }
+    .chain-line select {
+      width: 100%;
+      appearance: none;
+      -webkit-appearance: none;
+      padding-right: 36px;
+      background-color: var(--panel2);
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239fb0c3' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+      background-size: 12px;
+    }
+    .chain-line select:focus {
+      background-color: var(--panel2);
+    }
+    .chain-line .rpc-wrap {
+      flex: 2 1 260px;
+      min-width: 0;
+      position: relative;
+    }
+    .chain-line .rpc-wrap .chain-rpc {
+      width: 100%;
+      min-height: 40px;
+    }
+    .chain-line .btn {
+      flex: 0 0 auto;
+      align-self: stretch;
+    }
+    .inline-row {
+      display: flex;
+      gap: 10px;
+      align-items: stretch;
+    }
+    .inline-row input {
+      flex: 1;
+      min-width: 0;
+    }
+    .inline-row .btn {
+      flex-shrink: 0;
+    }
+    .inline-row .times-field {
+      flex: 0 0 auto;
+      width: 120px;
+    }
+    .inline-row .times-field input {
+      width: 100%;
+    }
+    .inline-row .btn-group {
+      display: flex;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .keys-layout {
+      display: flex;
+      gap: 14px;
+      align-items: stretch;
+    }
+    .keys-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      min-height: 196px;
+    }
+    .keys-main textarea {
+      flex: 1;
+      min-height: 0;
+      resize: none;
+      overflow: auto;
+    }
+    .keys-main textarea,
+    .log {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(159, 176, 195, 0.35) var(--panel2);
+    }
+    .keys-main textarea::-webkit-scrollbar,
+    .log::-webkit-scrollbar {
+      width: 6px;
+    }
+    .keys-main textarea::-webkit-scrollbar-track,
+    .log::-webkit-scrollbar-track {
+      background: var(--panel2);
+      border-radius: 3px;
+    }
+    .keys-main textarea::-webkit-scrollbar-thumb,
+    .log::-webkit-scrollbar-thumb {
+      background: rgba(159, 176, 195, 0.28);
+      border-radius: 3px;
+    }
+    .keys-main textarea::-webkit-scrollbar-thumb:hover,
+    .log::-webkit-scrollbar-thumb:hover {
+      background: rgba(63, 182, 139, 0.45);
+    }
+    .keys-side {
+      flex: 0 0 132px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .keys-side #btnClearKeys {
+      margin-top: auto;
+    }
+    .keys-side .side-field label {
+      margin-bottom: 6px;
+    }
+    .keys-side input[type="number"] {
+      width: 100%;
+    }
+    .keys-side .btn {
+      width: 100%;
+      padding: 10px 12px;
+    }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+    .row .field { flex: 1; min-width: 200px; }
+    .btn {
+      padding: 10px 18px;
+      border: none;
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 13px;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: #0e1117; font-weight: 600; }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+    .btn-ghost {
+      background: transparent;
+      border: 1px solid var(--line);
+      color: var(--muted);
+    }
+    .btn-ghost:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+    .tx-preview {
+      background: var(--panel2);
+      border-radius: 6px;
+      font-size: 12px;
+      overflow: hidden;
+      margin-top: 12px;
+    }
+    .tx-preview-toggle {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12px;
+      cursor: default;
+      text-align: left;
+    }
+    .tx-preview.has-data .tx-preview-toggle {
+      cursor: pointer;
+    }
+    .tx-preview.has-data .tx-preview-toggle:hover { color: var(--accent); }
+    .tx-preview-summary {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--muted);
+    }
+    .tx-preview.has-data .tx-preview-summary { color: var(--text); }
+    .tx-preview-chevron {
+      flex-shrink: 0;
+      color: var(--muted);
+      opacity: 0.35;
+      transition: transform 0.15s, opacity 0.15s;
+    }
+    .tx-preview.has-data .tx-preview-chevron { opacity: 1; }
+    .tx-preview.expanded .tx-preview-chevron { transform: rotate(90deg); }
+    .tx-preview-body {
+      display: none;
+      padding: 0 14px 12px;
+      border-top: 1px solid var(--line);
+    }
+    .tx-preview.expanded .tx-preview-body { display: block; padding-top: 12px; }
+    .tx-preview dl { display: grid; grid-template-columns: 110px 1fr; gap: 6px 12px; }
+    .tx-preview dt { color: var(--muted); }
+    .tx-preview dd { word-break: break-all; }
+    .log {
+      background: #0a0d12;
+      border-radius: 6px;
+      padding: 12px;
+      height: 280px;
+      max-height: 280px;
+      overflow-x: hidden;
+      overflow-y: auto;
+      font-size: 12px;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .log:empty::before {
+      content: "执行结果将显示在这里…";
+      color: var(--muted);
+    }
+    .log .ok { color: var(--accent); }
+    .log .err { color: var(--danger); }
+    .log .info { color: var(--muted); }
+    .inline-num { max-width: 120px; }
+    .btn-danger {
+      background: var(--danger);
+      color: #fff;
+      font-weight: 600;
+    }
+    .btn-danger:hover:not(:disabled) { filter: brightness(1.08); }
+    .modal-mask {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(4px);
+    }
+    .modal-mask.show { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 360px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 20px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+    }
+    .modal-msg {
+      font-size: 13px;
+      line-height: 1.6;
+      margin-bottom: 18px;
+      color: var(--text);
+    }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="page-head">
+      <div class="page-head-text">
+        <h1>Copy Trade</h1>
+      </div>
+      <div class="page-head-links">
+        <button type="button" class="coffee-tip" id="coffeeTipBtn" title="点击复制打赏地址">
+          <span id="coffeeTipText">☕ 请我喝杯咖啡</span>
+          <span class="coffee-tip-addr">0xe8d7843b47a166b197c0cb8db8115abcf7777777</span>
+        </button>
+        <a class="page-head-x" href="https://x.com/Sky_BMFT" target="_blank" rel="noopener noreferrer" title="X @Sky_BMFT">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+          <span>@Sky_BMFT</span>
+        </a>
+      </div>
+    </div>
+
+    <div class="warn">
+      解析目标 Hash用私钥发相同交易，仅在浏览器本地使用，不会上传到任何服务器，可以打开F12用小号测试。
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">1 · 选择链</div>
+      <div class="panel-body">
+        <div class="field">
+          <label>链 / RPC</label>
+          <div class="chain-line" id="chainEditor">
+            <div class="chain-name-slot">
+              <select id="chainSelect" class="chain-name"></select>
+              <input type="text" id="chainNameEdit" class="chain-name" placeholder="链名字" autocomplete="off" hidden />
+            </div>
+            <div class="rpc-wrap">
+              <input type="text" id="chainRpc" class="chain-rpc" placeholder="RPC https://..." autocomplete="off" spellcheck="false" />
+            </div>
+            <button type="button" class="btn btn-ghost" id="btnDelChain">删除</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">2 · 解析交易</div>
+      <div class="panel-body">
+        <div class="field">
+          <label for="txHash">交易 Hash</label>
+          <div class="inline-row">
+            <input type="text" id="txHash" placeholder="0x..." autocomplete="off" />
+            <button type="button" class="btn btn-primary" id="btnParse">解析 Hash</button>
+          </div>
+        </div>
+        <div class="tx-preview" id="txPreview">
+          <button type="button" class="tx-preview-toggle" id="txPreviewToggle" aria-expanded="false">
+            <span class="tx-preview-summary" id="txPreviewSummary">解析 Hash 后显示交易摘要</span>
+            <span class="tx-preview-chevron" aria-hidden="true">▸</span>
+          </button>
+          <div class="tx-preview-body" id="txPreviewBody">
+            <dl>
+              <dt>From</dt><dd id="pvFrom">—</dd>
+              <dt>To</dt><dd id="pvTo">—</dd>
+              <dt>Gas Limit</dt><dd id="pvGas">—</dd>
+              <dt>Gas Price</dt><dd id="pvGasPrice">—</dd>
+              <dt>Value</dt><dd id="pvValue">—</dd>
+              <dt>Chain ID</dt><dd id="pvChainId">—</dd>
+              <dt>Data</dt><dd id="pvData">—</dd>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">3 · 私钥与执行</div>
+      <div class="panel-body">
+        <div class="keys-layout">
+          <div class="keys-main">
+            <textarea id="keys" placeholder="0x...&#10;0x..." autocomplete="off" spellcheck="false"></textarea>
+          </div>
+          <div class="keys-side">
+            <div class="side-field">
+              <label for="times">每个地址执行次数</label>
+              <input type="number" id="times" value="1" min="1" max="99" />
+            </div>
+            <div class="side-field">
+              <label for="gasPriceMul">Gas Price 加速(%)</label>
+              <input type="number" id="gasPriceMul" value="120" min="100" max="999" step="1" />
+            </div>
+            <button type="button" class="btn btn-ghost" id="btnClearKeys">清除私钥</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head log-head">
+        <span>4 · 日志</span>
+        <button type="button" class="log-clear-btn" id="btnClearLog" title="清除日志" aria-label="清除日志">🧹</button>
+      </div>
+      <div class="panel-body">
+        <div class="log" id="log"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-mask" id="modalMask" role="dialog" aria-modal="true">
+    <div class="modal">
+      <p class="modal-msg" id="modalMsg"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="modalCancel">取消</button>
+        <button type="button" class="btn btn-danger" id="modalOk">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const BUILTIN = {
+      "1": { name: "Eth", rpc: "https://ethereum.publicnode.com" },
+      "2": { name: "Arb", rpc: "https://1rpc.io/arb" },
+      "3": { name: "Bsc", rpc: "https://bsc-dataseed.binance.org" },
+      "4": { name: "Op", rpc: "https://mainnet.optimism.io" },
+      "5": { name: "Base", rpc: "https://mainnet.base.org" },
+      "6": { name: "MegaETH", rpc: "https://rpc-megaeth-mainnet.globalstake.io" },
+    };
+
+    const NEW_CHAIN_ID = "__new__";
+    const LS_CHAINS = "copy-trade-chains";
+    const LS_CHAIN = "copy-trade-chain";
+    const LS_TIMES = "copy-trade-times";
+    const LS_GAS_MUL = "copy-trade-gas-mul";
+    const LS_RPC_LEGACY = "copy-trade-rpc";
+    const LS_CUSTOM_LEGACY = "copy-trade-custom-chains";
+
+    let chainList = [];
+    let selectedChain = localStorage.getItem(LS_CHAIN) || "1";
+    let parsedTx = null;
+    let rpcSaveTimer = null;
+    let modalResolve = null;
+
+    const $ = (id) => document.getElementById(id);
+    const logEl = $("log");
+    const ERR_LOG_MAX = 120;
+    const TX_PREVIEW_PLACEHOLDER = "解析 Hash 后显示交易摘要";
+
+    function loadExecSettings() {
+      const times = parseInt(localStorage.getItem(LS_TIMES), 10);
+      if (times >= 1 && times <= 99) $("times").value = String(times);
+      const gasMul = parseInt(localStorage.getItem(LS_GAS_MUL), 10);
+      if (gasMul >= 100 && gasMul <= 999) $("gasPriceMul").value = String(gasMul);
+    }
+
+    function persistExecSettings() {
+      const times = Math.min(99, Math.max(1, parseInt($("times").value, 10) || 1));
+      $("times").value = String(times);
+      const gasMul = Math.min(999, Math.max(100, parseInt($("gasPriceMul").value, 10) || 120));
+      $("gasPriceMul").value = String(gasMul);
+      localStorage.setItem(LS_TIMES, String(times));
+      localStorage.setItem(LS_GAS_MUL, String(gasMul));
+    }
+
+    function shortAddr(addr) {
+      if (!addr) return "合约创建";
+      return addr.slice(0, 6) + "…" + addr.slice(-4);
+    }
+
+    function resetTxPreview() {
+      const el = $("txPreview");
+      el.classList.remove("has-data", "expanded");
+      $("txPreviewSummary").textContent = TX_PREVIEW_PLACEHOLDER;
+      $("txPreviewToggle").setAttribute("aria-expanded", "false");
+    }
+
+    function showTxPreviewCollapsed(summary) {
+      const el = $("txPreview");
+      el.classList.add("has-data");
+      el.classList.remove("expanded");
+      $("txPreviewSummary").textContent = summary;
+      $("txPreviewToggle").setAttribute("aria-expanded", "false");
+    }
+
+    function log(msg, cls = "") {
+      let text = String(msg);
+      if (cls === "err" && text.length > ERR_LOG_MAX) {
+        text = text.slice(0, ERR_LOG_MAX) + "…";
+      }
+      const line = document.createElement("div");
+      if (cls) line.className = cls;
+      line.textContent = text;
+      logEl.appendChild(line);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function showConfirm(message) {
+      return new Promise((resolve) => {
+        $("modalMsg").textContent = message;
+        $("modalMask").classList.add("show");
+        modalResolve = resolve;
+      });
+    }
+
+    function closeModal(ok) {
+      $("modalMask").classList.remove("show");
+      if (modalResolve) modalResolve(ok);
+      modalResolve = null;
+    }
+
+    function seedBuiltinList() {
+      return Object.entries(BUILTIN).map(([id, { name, rpc }]) => ({ id, name, rpc }));
+    }
+
+    function migrateLegacyChains() {
+      let rpcMap = {};
+      try {
+        rpcMap = JSON.parse(localStorage.getItem(LS_RPC_LEGACY) || "{}");
+      } catch {}
+      let list = seedBuiltinList().map((c) => ({
+        ...c,
+        rpc: rpcMap[c.id] || c.rpc,
+      }));
+      try {
+        const custom = JSON.parse(localStorage.getItem(LS_CUSTOM_LEGACY) || "[]");
+        if (Array.isArray(custom)) {
+          for (const c of custom) {
+            if (c.id && c.name && c.rpc && !list.some((x) => x.id === c.id)) {
+              list.push({ id: c.id, name: c.name, rpc: c.rpc });
+            }
+          }
+        }
+      } catch {}
+      return list;
+    }
+
+    function loadChainList() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(LS_CHAINS) || "null");
+        if (Array.isArray(raw) && raw.length) return raw;
+      } catch {}
+      return migrateLegacyChains();
+    }
+
+    function saveChainList(list) {
+      chainList = list;
+      localStorage.setItem(LS_CHAINS, JSON.stringify(list));
+    }
+
+    function getChain(chainId) {
+      return chainList.find((c) => c.id === chainId);
+    }
+
+    function getAllChains() {
+      const all = {};
+      for (const c of chainList) all[c.id] = { name: c.name, rpc: c.rpc };
+      return all;
+    }
+
+    function persistRpc(chainId, url) {
+      const trimmed = (url || "").trim();
+      const i = chainList.findIndex((c) => c.id === chainId);
+      if (i >= 0 && trimmed) {
+        chainList[i].rpc = trimmed;
+        saveChainList(chainList);
+      }
+    }
+
+    function isNewMode() {
+      return selectedChain === NEW_CHAIN_ID;
+    }
+
+    function setChainEditorMode(newMode) {
+      $("chainSelect").hidden = newMode;
+      $("chainNameEdit").hidden = !newMode;
+      if (newMode) {
+        $("chainNameEdit").value = "";
+        $("chainRpc").value = "";
+        $("btnDelChain").disabled = true;
+      }
+    }
+
+    function getNewChainDraft() {
+      return {
+        name: $("chainNameEdit").value.trim(),
+        rpc: $("chainRpc").value.trim(),
+      };
+    }
+
+    function isNewChainHasDraft() {
+      const { name, rpc } = getNewChainDraft();
+      return !!(name || rpc);
+    }
+
+    function revertFromNewChain() {
+      if (!isNewMode() || !chainList.length) return;
+      selectedChain = chainList[0].id;
+      localStorage.setItem(LS_CHAIN, selectedChain);
+      $("chainSelect").value = selectedChain;
+      updateRpcUi();
+    }
+
+    function finishNewChainOrRevert() {
+      if (!isNewMode()) return;
+      const { name, rpc } = getNewChainDraft();
+      if (!name && !rpc) {
+        revertFromNewChain();
+        return;
+      }
+      tryCommitNewChain();
+    }
+
+    let newChainLeaveTimer = null;
+    function scheduleNewChainLeave() {
+      clearTimeout(newChainLeaveTimer);
+      newChainLeaveTimer = setTimeout(() => {
+        if (!isNewMode()) return;
+        if ($("chainEditor").contains(document.activeElement)) return;
+        finishNewChainOrRevert();
+      }, 50);
+    }
+
+    function updateRpcUi() {
+      if (isNewMode()) {
+        setChainEditorMode(true);
+        return;
+      }
+      setChainEditorMode(false);
+      const info = getChain(selectedChain);
+      if (!info) return;
+      $("chainSelect").value = selectedChain;
+      $("chainRpc").value = info.rpc;
+      $("btnDelChain").disabled = chainList.length <= 1;
+    }
+
+    function refreshChainSelect() {
+      const sel = $("chainSelect");
+      const prev = selectedChain;
+      sel.innerHTML = "";
+      for (const c of chainList) {
+        const opt = document.createElement("option");
+        opt.value = c.id;
+        opt.textContent = c.name;
+        sel.appendChild(opt);
+      }
+      const newOpt = document.createElement("option");
+      newOpt.value = NEW_CHAIN_ID;
+      newOpt.textContent = "＋ 新建链";
+      sel.appendChild(newOpt);
+
+      if (prev === NEW_CHAIN_ID) {
+        selectedChain = NEW_CHAIN_ID;
+      } else if (getChain(prev)) {
+        selectedChain = prev;
+      } else if (chainList.length) {
+        selectedChain = chainList[0].id;
+      } else {
+        selectedChain = NEW_CHAIN_ID;
+      }
+      sel.value = selectedChain;
+      updateRpcUi();
+    }
+
+    function tryCommitNewChain() {
+      if (!isNewMode()) return false;
+      const { name, rpc } = getNewChainDraft();
+      if (!name && !rpc) return false;
+      const finalName = name || "未命名";
+      const finalRpc = rpc || "";
+      const id = "c" + Date.now();
+      chainList.push({ id, name: finalName, rpc: finalRpc });
+      saveChainList(chainList);
+      selectedChain = id;
+      localStorage.setItem(LS_CHAIN, id);
+      refreshChainSelect();
+      log(`已添加链：${finalName}`, "ok");
+      return true;
+    }
+
+    function selectChain(id) {
+      if (id !== selectedChain && getChain(selectedChain)) {
+        persistRpc(selectedChain, $("chainRpc").value);
+      }
+      if (id === NEW_CHAIN_ID) {
+        selectedChain = NEW_CHAIN_ID;
+        parsedTx = null;
+        resetTxPreview();
+        $("chainSelect").value = NEW_CHAIN_ID;
+        updateRpcUi();
+        return;
+      }
+      if (!getChain(id)) return;
+      selectedChain = id;
+      localStorage.setItem(LS_CHAIN, id);
+      parsedTx = null;
+      resetTxPreview();
+      $("chainSelect").value = id;
+      updateRpcUi();
+    }
+
+    async function deleteChain() {
+      if (isNewMode()) return;
+      if (chainList.length <= 1) {
+        log("至少保留一条链", "err");
+        return;
+      }
+      const info = getChain(selectedChain);
+      if (!info) return;
+      const ok = await showConfirm(`确定删除链「${info.name}」？`);
+      if (!ok) return;
+      const id = selectedChain;
+      chainList = chainList.filter((c) => c.id !== id);
+      saveChainList(chainList);
+      refreshChainSelect();
+      selectChain(chainList[0].id);
+      log(`已删除链：${info.name}`, "info");
+    }
+
+    function getRpc() {
+      const v = $("chainRpc").value.trim();
+      if (isNewMode()) return v;
+      return v || getChain(selectedChain)?.rpc || "";
+    }
+
+    function onRpcInput() {
+      clearTimeout(rpcSaveTimer);
+      rpcSaveTimer = setTimeout(() => {
+        if (isNewMode()) {
+          tryCommitNewChain();
+          return;
+        }
+        persistRpc(selectedChain, $("chainRpc").value);
+        updateRpcUi();
+      }, 400);
+    }
+
+
+    async function parseHash() {
+      const hash = $("txHash").value.trim();
+      if (!hash) {
+        log("请输入交易 Hash", "err");
+        return;
+      }
+      const chainName = getAllChains()[selectedChain]?.name || selectedChain;
+      log(`连接 ${chainName} …`, "info");
+      $("btnParse").disabled = true;
+      try {
+        const provider = new ethers.JsonRpcProvider(getRpc());
+        const tx = await provider.getTransaction(hash);
+        if (!tx) throw new Error("未找到该交易");
+
+        const gasPrice = tx.gasPrice ?? (await provider.getFeeData()).gasPrice;
+        const dataHex = tx.data && tx.data !== "0x" ? tx.data : "0x";
+
+        parsedTx = {
+          from: tx.from,
+          to: tx.to,
+          data: dataHex,
+          gasLimit: tx.gasLimit,
+          gasPrice,
+          value: tx.value,
+          chainId: Number(tx.chainId),
+        };
+
+        $("pvFrom").textContent = parsedTx.from;
+        $("pvTo").textContent = parsedTx.to || "(合约创建)";
+        $("pvGas").textContent = parsedTx.gasLimit.toString();
+        $("pvGasPrice").textContent = gasPrice
+          ? ethers.formatUnits(gasPrice, "gwei") + " Gwei"
+          : "—";
+        $("pvValue").textContent = ethers.formatEther(parsedTx.value) + " ETH";
+        $("pvChainId").textContent = String(parsedTx.chainId);
+        $("pvData").textContent = dataHex.length > 200 ? dataHex.slice(0, 200) + "…" : dataHex;
+        const toLabel = parsedTx.to ? shortAddr(parsedTx.to) : "合约创建";
+        showTxPreviewCollapsed(`解析结果 · ${shortAddr(parsedTx.from)} → ${toLabel}`);
+        log("Hash 解析成功", "ok");
+        await batchSend();
+      } catch (e) {
+        parsedTx = null;
+        resetTxPreview();
+        log("解析失败: " + (e.message || e), "err");
+      } finally {
+        $("btnParse").disabled = false;
+      }
+    }
+
+    function replaceFromInData(data, oldFrom, newFrom) {
+      const oldHex = oldFrom.slice(2).toLowerCase();
+      const newHex = newFrom.slice(2).toLowerCase();
+      if (!data.toLowerCase().includes(oldHex)) return data;
+      return data.replace(new RegExp(oldHex, "gi"), newHex);
+    }
+
+    function parseKeys(text) {
+      return text
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .map((k) => (k.startsWith("0x") ? k : "0x" + k));
+    }
+
+    function normalizeKeysBlankLines() {
+      const ta = $("keys");
+      const raw = ta.value;
+      if (!raw) return;
+      const lines = raw.split(/\r?\n/);
+      const lastIsBlank = lines[lines.length - 1].trim() === "";
+      const out = [];
+      for (let i = 0; i < lines.length; i++) {
+        if (lines[i].trim()) {
+          out.push(lines[i].trim());
+        } else if (i === lines.length - 1 && lastIsBlank) {
+          out.push("");
+        }
+      }
+      ta.value = out.join("\n");
+    }
+
+    async function batchSend() {
+      if (!parsedTx) {
+        log("请先解析 Hash", "err");
+        return;
+      }
+      const keys = parseKeys($("keys").value);
+      if (!keys.length) {
+        log("请填写至少一个私钥", "err");
+        return;
+      }
+      const times = Math.max(1, parseInt($("times").value, 10) || 1);
+      const gasPriceMul = Math.min(999, Math.max(100, parseInt($("gasPriceMul").value, 10) || 100));
+
+      const provider = new ethers.JsonRpcProvider(getRpc());
+      let gasPrice = await provider.getFeeData().then((f) => f.gasPrice);
+      if (gasPrice && gasPriceMul !== 100) {
+        gasPrice = (gasPrice * BigInt(gasPriceMul)) / 100n;
+      }
+
+      const {
+        from: origFrom,
+        data: origData,
+        value,
+        gasLimit,
+        chainId,
+      } = parsedTx;
+      let origTo = parsedTx.to;
+
+      for (const pk of keys) {
+        let wallet;
+        try {
+          wallet = new ethers.Wallet(pk, provider);
+        } catch (e) {
+          log(`无效私钥 …${pk.slice(-6)} - ${e.message}`, "err");
+          continue;
+        }
+        const newAddr = wallet.address;
+        let nonce = await provider.getTransactionCount(newAddr);
+        let newData = replaceFromInData(origData, origFrom, newAddr);
+        let to = origTo;
+        if (to && to.toLowerCase() === origFrom.toLowerCase()) {
+          to = newAddr;
+        }
+        if (!to) {
+          log(`${newAddr} - 无法跟单：原交易为合约创建`, "err");
+          continue;
+        }
+
+        for (let t = 0; t < times; t++) {
+          const limitMul = Math.floor(Math.random() * 51) + 100;
+          const txReq = {
+            chainId,
+            to: ethers.getAddress(to),
+            value,
+            nonce,
+            gasLimit: (gasLimit * BigInt(limitMul)) / 100n,
+            gasPrice,
+            data: newData,
+          };
+          try {
+            const sent = await wallet.sendTransaction(txReq);
+            log(`${newAddr} - ${sent.hash}`, "ok");
+          } catch (e) {
+            log(`${newAddr} - ${e.message || e}`, "err");
+          }
+          nonce += 1;
+        }
+      }
+    }
+
+    $("keys").addEventListener("blur", normalizeKeysBlankLines);
+    $("times").addEventListener("change", persistExecSettings);
+    $("times").addEventListener("blur", persistExecSettings);
+    $("gasPriceMul").addEventListener("change", persistExecSettings);
+    $("gasPriceMul").addEventListener("blur", persistExecSettings);
+
+    $("txPreviewToggle").addEventListener("click", () => {
+      if (!$("txPreview").classList.contains("has-data")) return;
+      const expanded = $("txPreview").classList.toggle("expanded");
+      $("txPreviewToggle").setAttribute("aria-expanded", String(expanded));
+    });
+
+    $("btnParse").addEventListener("click", parseHash);
+    $("btnClearKeys").addEventListener("click", () => {
+      $("keys").value = "";
+    });
+    $("btnClearLog").addEventListener("click", () => {
+      logEl.innerHTML = "";
+    });
+    $("txHash").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") parseHash();
+    });
+    $("chainRpc").addEventListener("input", onRpcInput);
+    $("chainRpc").addEventListener("blur", () => {
+      clearTimeout(rpcSaveTimer);
+      if (isNewMode()) {
+        scheduleNewChainLeave();
+        return;
+      }
+      persistRpc(selectedChain, $("chainRpc").value);
+      updateRpcUi();
+    });
+    $("chainNameEdit").addEventListener("input", () => {
+      clearTimeout(rpcSaveTimer);
+      rpcSaveTimer = setTimeout(() => {
+        if (isNewMode() && isNewChainHasDraft()) tryCommitNewChain();
+      }, 400);
+    });
+    $("chainNameEdit").addEventListener("blur", scheduleNewChainLeave);
+    document.addEventListener("mousedown", (e) => {
+      if (!isNewMode()) return;
+      if ($("chainEditor").contains(e.target)) return;
+      scheduleNewChainLeave();
+    });
+    $("chainSelect").addEventListener("change", (e) => selectChain(e.target.value));
+    $("btnDelChain").addEventListener("click", deleteChain);
+    $("modalOk").addEventListener("click", () => closeModal(true));
+    $("modalCancel").addEventListener("click", () => closeModal(false));
+    $("modalMask").addEventListener("click", (e) => {
+      if (e.target === $("modalMask")) closeModal(false);
+    });
+
+    saveChainList(loadChainList());
+    if (selectedChain !== NEW_CHAIN_ID && !getChain(selectedChain)) {
+      selectedChain = chainList.length ? chainList[0].id : NEW_CHAIN_ID;
+    }
+    refreshChainSelect();
+    loadExecSettings();
+
+    function copyTextFallback(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) {}
+      document.body.removeChild(ta);
+      return ok;
+    }
+
+    function bindCoffeeTipCopy() {
+      const btn = $("coffeeTipBtn");
+      const txt = $("coffeeTipText");
+      const addr = "0xe8d7843b47a166b197c0cb8db8115abcf7777777";
+      if (!btn || !txt || btn.dataset.bound === "1") return;
+      btn.dataset.bound = "1";
+      btn.addEventListener("click", () => {
+        const done = (ok) => {
+          txt.textContent = ok ? "已复制地址" : "复制失败";
+          btn.classList.toggle("copied", !!ok);
+          setTimeout(() => {
+            txt.textContent = "☕ 请我喝杯咖啡";
+            btn.classList.remove("copied");
+          }, 1200);
+        };
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(addr).then(() => done(true)).catch(() => done(copyTextFallback(addr)));
+          return;
+        }
+        done(copyTextFallback(addr));
+      });
+    }
+
+    bindCoffeeTipCopy();
+  </script>
+</body>
+</html>
